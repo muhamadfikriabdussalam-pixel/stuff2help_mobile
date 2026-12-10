@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:dio/dio.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:mime/mime.dart';
 
 import '../../../core/widgets/app_button.dart';
 import '../../../core/theme/app_colors.dart';
@@ -55,19 +56,25 @@ class _UploadBuktiScreenState extends ConsumerState<UploadBuktiScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImage() async {
+  Future<void> _pickImageFrom(ImageSource source) async {
     final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.camera);
+    final picked = await picker.pickImage(
+      source: source,
+      imageQuality: 80,
+      maxWidth: 1200,
+    );
     if (picked != null) {
-      final mimeType = picked.mimeType ?? 'image/jpeg';
-      final filename = 'photo.${mimeType.split('/').last}';
+      final detectedMime =
+          picked.mimeType ?? lookupMimeType(picked.path) ?? 'image/jpeg';
+      final ext = detectedMime.split('/').last;
+      final filename = picked.name.isNotEmpty ? picked.name : 'photo.$ext';
 
       if (kIsWeb) {
         final bytes = await picked.readAsBytes();
         setState(() {
           _fotoBytes = bytes;
           _fotoFile = null;
-          _fotoMimeType = mimeType;
+          _fotoMimeType = detectedMime;
           _fotoFilename = filename;
         });
       } else {
@@ -75,11 +82,53 @@ class _UploadBuktiScreenState extends ConsumerState<UploadBuktiScreen> {
         setState(() {
           _fotoFile = file;
           _fotoBytes = null;
-          _fotoMimeType = mimeType;
+          _fotoMimeType = detectedMime;
           _fotoFilename = filename;
         });
       }
     }
+  }
+
+  Future<void> _pickImage() async {
+    if (kIsWeb) {
+      await _pickImageFrom(ImageSource.gallery);
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    _pickImageFrom(ImageSource.camera);
+                  },
+                  icon: const Icon(Icons.camera_alt_rounded),
+                  label: const Text('Kamera'),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    _pickImageFrom(ImageSource.gallery);
+                  },
+                  icon: const Icon(Icons.photo_library_rounded),
+                  label: const Text('Galeri'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _submit() async {

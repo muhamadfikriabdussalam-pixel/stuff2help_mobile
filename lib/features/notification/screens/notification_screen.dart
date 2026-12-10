@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/widgets/app_empty.dart';
@@ -9,6 +10,7 @@ import '../../../core/widgets/custom_app_bar.dart';
 import '../models/notification_model.dart';
 import '../providers/notification_provider.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../distribusi/screens/distribusi_detail_screen.dart';
 
 class NotificationScreen extends ConsumerStatefulWidget {
   const NotificationScreen({super.key});
@@ -166,11 +168,32 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
                 // Refresh setelah mark as read
                 ref.invalidate(notificationListProvider);
                 ref.invalidate(notificationUnreadCountProvider);
-              } catch (_) {
-                // silent error, bisa ditambahkan snackbar jika perlu
-              }
+              } catch (_) {}
             }
-            // Bisa tambahkan navigasi ke halaman detail sesuai kebutuhan
+
+            if (!context.mounted) return;
+            final titleLower = item.judul.toLowerCase();
+            final idMatch = RegExp(r'#(\d+)').firstMatch(item.pesan);
+            if (titleLower.contains('reward poin')) {
+              context.push('/poin');
+            } else if (titleLower.contains('distribusi') ||
+                titleLower.contains('pengiriman') ||
+                titleLower.contains('verifikasi qr')) {
+              if (idMatch != null) {
+                final distId = int.tryParse(idMatch.group(1)!);
+                if (distId != null) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          DistribusiDetailScreen(distribusiId: distId),
+                    ),
+                  );
+                  return;
+                }
+              }
+              context.push('/distribusi');
+            }
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/utils/error_helper.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/custom_app_bar.dart';
 import '../providers/distribusi_provider.dart';
@@ -55,8 +56,9 @@ class _DistribusiFormScreenState extends ConsumerState<DistribusiFormScreen> {
       // Ambil daftar distribusi yang sudah ada untuk filter
       final distribusiList = await ref.read(distribusiListProvider.future);
 
-      // Buat set pasangan unik (barangId, permintaanId) dari distribusi yang sudah ada
+      // Buat set pasangan unik (barangId, permintaanId) dari distribusi aktif (selain Dibatalkan)
       final usedPairs = distribusiList
+          .where((d) => d.status != 'Dibatalkan')
           .map((d) => "${d.barangId}_${d.permintaanId}")
           .toSet();
 
@@ -78,6 +80,10 @@ class _DistribusiFormScreenState extends ConsumerState<DistribusiFormScreen> {
         _selectedMatching = availableMatchings.isNotEmpty
             ? availableMatchings.first
             : null;
+        if (_selectedMatching != null && _jumlahCtrl.text.isEmpty) {
+          _jumlahCtrl.text =
+              (_selectedMatching!['jumlah_rekomendasi'] ?? '').toString();
+        }
         _selectedDriver = drivers.isNotEmpty ? drivers.first : null;
         _loadingData = false;
       });
@@ -110,12 +116,27 @@ class _DistribusiFormScreenState extends ConsumerState<DistribusiFormScreen> {
       return;
     }
 
-    // ✅ Validasi stok
-    final stokTersedia = _selectedMatching!['barang']?['jumlah_tersedia'] ?? 0;
+    // ✅ Validasi stok dan rekomendasi matching
+    final stokTersedia =
+        (_selectedMatching!['barang']?['jumlah_tersedia'] as num?)?.toInt() ??
+        0;
+    final jumlahRekomendasi =
+        (_selectedMatching!['jumlah_rekomendasi'] as num?)?.toInt() ??
+        stokTersedia;
     final jumlahDisalurkan = int.tryParse(_jumlahCtrl.text) ?? 0;
     if (jumlahDisalurkan <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Jumlah harus lebih dari 0')),
+      );
+      return;
+    }
+    if (jumlahDisalurkan > jumlahRekomendasi) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Jumlah melebihi rekomendasi matching ($jumlahRekomendasi)',
+          ),
+        ),
       );
       return;
     }
@@ -168,9 +189,12 @@ class _DistribusiFormScreenState extends ConsumerState<DistribusiFormScreen> {
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Gagal: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorHelper.parse(e, fallback: 'Gagal membuat distribusi')),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -206,8 +230,13 @@ class _DistribusiFormScreenState extends ConsumerState<DistribusiFormScreen> {
                             ),
                           );
                         }).toList(),
-                        onChanged: (value) =>
-                            setState(() => _selectedMatching = value),
+                        onChanged: (value) => setState(() {
+                          _selectedMatching = value;
+                          if (value != null) {
+                            _jumlahCtrl.text =
+                                (value['jumlah_rekomendasi'] ?? '').toString();
+                          }
+                        }),
                         validator: (v) => v == null ? 'Pilih Matching' : null,
                       )
                     else
